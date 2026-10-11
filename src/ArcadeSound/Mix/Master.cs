@@ -12,8 +12,9 @@
 //                                    bit depth (the CPS-1's colour), and LOUDNESS levelling
 //                                    — integrated LUFS (BS.1770) or RMS dB — under a
 //                                    ceiling held by Homeward's look-ahead limiter, which
-//                                    wraps around a loop so the seam is never limited
-//                                    differently on its two sides.
+//                                    follows a loop as it is heard (the intro once, the
+//                                    body twice), so the seam is never limited differently
+//                                    on its two sides.
 //
 // Every stateful stage runs through Mix.Stream, so in a loop the body is processed as it
 // sounds the second time round (its end's tails rung into its start), and an intro is
@@ -111,15 +112,16 @@ namespace ArcadeSound
             if (o.LowPassHz > 0f) LowPass(outBuf, 2, m.Rate, o.LowPassHz, loop, m.LoopStart);
             RemoveDc(outBuf, 2, m.Rate, loop);
             if (o.Drive > 0f) Saturate(outBuf, o.Drive);
-            Level(outBuf, 2, m.Rate, o, loop);
+            Level(outBuf, 2, m.Rate, o, loop, m.LoopStart);
             if (o.DacBits > 0) Quantise(outBuf, o.DacBits);
             if (!loop && o.TailFade > 0f) FadeTail(outBuf, 2, (int)(o.TailFade * m.Rate));
             return outBuf;
         }
 
         /// Level a finished buffer (interleaved, `ch` channels): to loudness, then under the
-        /// ceiling. Iterates because limiting lowers loudness (Homeward's Normalise).
-        public static void Level(float[] b, int ch, int rate, MasterOptions o, bool loop)
+        /// ceiling. Iterates because limiting lowers loudness (Homeward's Normalise). A loop's
+        /// `loopStart` is where its body starts (an intro before it), as Limit takes it.
+        public static void Level(float[] b, int ch, int rate, MasterOptions o, bool loop, int loopStart = 0)
         {
             if (!float.IsNaN(o.TargetLufs) || !float.IsNaN(o.TargetRmsDb))
             {
@@ -130,7 +132,7 @@ namespace ArcadeSound
                     if (float.IsNegativeInfinity(now) || float.IsNaN(now)) return;
                     float g = MathF.Min(Dsp.Db(want - now), 40f);
                     for (int i = 0; i < b.Length; i++) b[i] *= g;
-                    Limit(b, ch, rate, o.Ceiling, loop);
+                    Limit(b, ch, rate, o.Ceiling, loop, loopStart);
                     if (MathF.Abs(want - now) < 0.1f) break;
                 }
             }
@@ -139,7 +141,7 @@ namespace ArcadeSound
                 float pk = Analysis.Peak(b);
                 if (pk > 1e-9f) for (int i = 0; i < b.Length; i++) b[i] *= o.PeakLevel / pk;
             }
-            Limit(b, ch, rate, o.Ceiling, loop);
+            Limit(b, ch, rate, o.Ceiling, loop, loopStart);
         }
 
         // ── STAGES ────────────────────────────────────────────────────────────────────
@@ -262,9 +264,16 @@ namespace ArcadeSound
         /// is already down when the peak arrives); averaged over 4 ms (a ramp, not a step:
         /// every average includes the peak's own window, so it is never above it); then
         /// released over 120 ms. The applied gain is never above the ideal gain, so nothing
-        /// passes the ceiling. For a loop every window wraps, so both sides of the seam see
-        /// the same gain.
-        public static void Limit(float[] b, int ch, int rate, float ceiling, bool loop)
+        /// passes the ceiling.
+        ///
+        /// A loop is limited as the listener hears it (Mix.Stream): the intro once, then the
+        /// body twice, the gain kept from the body's second time round. So the end's look-ahead
+        /// sees the body's start (where the player goes), never the intro's; the start's average
+        /// and release come from the body's end. Both sides of the seam carry the same gain.
+        /// (Until 2026-10-11 every window wrapped round the whole buffer: a piece with an intro
+        /// ducked its last 4 ms for the intro's opening hit and started its body on the intro's
+        /// gain, a bump at every loop SCRAP's seam check measured at -20 dB.)
+        public static void Limit(float[] b, int ch, int rate, float ceiling, bool loop, int loopStart = 0)
         {
             int n = b.Length / ch;
             if (n == 0) return;
@@ -279,45 +288,52 @@ namespace ArcadeSound
             }
             if (!any) return;
             int att = Math.Max(1, (int)(0.004f * rate));
-            int W(int k) => loop ? ((k % n) + n) % n : Math.Max(0, Math.Min(n - 1, k));
-            // Look-ahead minimum over [i, i+att] with a monotonic deque.
-            var h = new float[n];
-            var dq = new int[n + att + 1]; int head = 0, tail = 0;
-            for (int k = 0; k < n + att; k++)
+            // The stream as heard: [0, n) then, looping, the body again ([n, len) is frames
+            // loopStart..n-1 once more); past its end a loop carries on into the body, a one-shot
+            // holds its last frame. Before the start there is the first frame.
+            int ls = loop ? Math.Max(0, Math.Min(loopStart, n - 1)) : 0, body = n - ls;
+            int len = loop ? n + body : n;
+            int F(int p) => p < 0 ? 0 : p < n ? p : loop ? ls + (p - n) % body : n - 1;
+            // Look-ahead minimum over [p, p+att] with a monotonic deque.
+            var h = new float[len];
+            var dq = new int[len + att + 1]; int head = 0, tail = 0;
+            for (int k = 0; k < len + att; k++)
             {
-                float v = g[W(k)];
-                while (tail > head && g[W(dq[tail - 1])] >= v) tail--;
+                float v = g[F(k)];
+                while (tail > head && g[F(dq[tail - 1])] >= v) tail--;
                 dq[tail++] = k;
                 int i = k - att;
                 if (i < 0) continue;
                 while (dq[head] < i) head++;
-                h[i] = g[W(dq[head])];
+                h[i] = g[F(dq[head])];
             }
-            // Moving average over [i-att, i].
-            var s = new float[n];
+            // Moving average over [p-att, p].
+            float H(int p) => h[Math.Max(0, Math.Min(len - 1, p))];
+            var s = new float[len];
             double acc = 0;
-            for (int k = -att; k <= 0; k++) acc += h[W(k)];
-            for (int i = 0; i < n; i++)
+            for (int k = -att; k <= 0; k++) acc += H(k);
+            for (int p = 0; p < len; p++)
             {
-                s[i] = (float)(acc / (att + 1));
-                acc += h[W(i + 1)] - h[W(i - att)];
+                s[p] = MathF.Min((float)(acc / (att + 1)), h[p]);
+                acc += H(p + 1) - H(p - att);
             }
-            for (int i = 0; i < n; i++) s[i] = MathF.Min(s[i], h[i]);
-            // Release, warmed round the loop once when looping.
+            // Release, along the stream.
             float rel = MathF.Exp(-1f / (0.120f * rate));
             float env = 1f;
-            for (int pass = loop ? 0 : 1; pass < 2; pass++)
-                for (int i = 0; i < n; i++)
-                {
-                    env = s[i] < env ? s[i] : s[i] + (env - s[i]) * rel;
-                    if (pass == 1) g[i] = env;
-                }
+            for (int p = 0; p < len; p++)
+            {
+                env = s[p] < env ? s[p] : s[p] + (env - s[p]) * rel;
+                s[p] = env;
+            }
             for (int i = 0; i < n; i++)
+            {
+                float gi = s[loop && i >= ls ? n + (i - ls) : i];
                 for (int c = 0; c < ch; c++)
                 {
-                    float v = b[i * ch + c] * g[i];
+                    float v = b[i * ch + c] * gi;
                     b[i * ch + c] = MathF.Max(-ceiling, MathF.Min(ceiling, v));
                 }
+            }
         }
 
         /// A one-shot ends in silence: the last `frames` fade (quadratic).
