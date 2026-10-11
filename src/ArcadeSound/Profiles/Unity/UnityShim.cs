@@ -1,9 +1,9 @@
 // THE UNITY SHIM: the five pieces of UnityEngine that the Unity-ported profiles touch
-// (Profiles/MooMash), and nothing else. Those profiles are the Unity games' own synth
-// sources (the game's Assets/.../Audio at its tag unity-final), moved here with nothing
-// changed but their namespace, and they compile against this instead of UnityEngine. It was
-// Moo Mash's tools/sound/UnityEngine.cs. The engine's own code does NOT use it; it is plain
-// System.Math/MathF.
+// (Profiles/MooMash, Profiles/Windfall), and nothing else. Those profiles are the Unity games'
+// own synth sources (each game's Assets/.../Audio or Score at its tag unity-final), moved here
+// with their arithmetic unchanged, and they compile against this instead of UnityEngine. It
+// was Moo Mash's tools/sound/UnityEngine.cs, which Windfall's copied unchanged, so it is one
+// file for both. The engine's own code does NOT use it; it is plain System.Math/MathF.
 //
 // ── THE SEMANTICS ARE UNITY'S, NOT .NET'S, WHERE THEY DIFFER ─────────────────────────────
 //

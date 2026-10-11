@@ -132,6 +132,7 @@ comes here as a **profile**: the game's synth code, whole, in
 
 | profile | game | what | rate | verified |
 |---|---|---|---|---|
+| `Windfall` | Windfall (pegdrop-godot) | `SynthVoices` (the older four-voice, role-fused bank: Lead, Comp, Bass, Pluck as switch tables, xylophone partials, linear attack, and a `Timbre` per Master: Bright, Damp, Attack, Decay, Detune), `ScoreSynth` (four staves to four voices, √n chord split, a 1.2 s tail, peak pulled down to 0.89 only), `SongData` (Moo Mash's parser before `HasChordalMelody`/`NotesPerSecond`, kept separate) | 22,050 Hz mono | bit-identical: all 102 files (every piece in every voicing a world deals) hash the same, set `d52e8e50…c453` (2026-10-11, pegdrop-godot `d85c617`). The one change: the voicing is a `Timbre` argument of `Render`/`RenderNotes`, not the static `SynthVoices.Voicing`, so voicings render in parallel |
 | `MooMash` | Moo Mash (moomash-godot) | `SynthVoices` (18 additive patches: inharmonic partials, per-partial roll-off and ratio damping, length-scaled ADSR, late vibrato, tremolo, detune, hashed breath; chip fields `Bits`, `EnvSteps`, `TickHz`, `DacHz`, `Arpeggiates`), `ScoreSynth` (10 ensembles, role weights, arpeggios, Bloom reverb, trim, RMS 0.18 with a soft knee), `SongData` (the songs.json v2 parser) | 22,050 Hz mono | bit-identical: one-piece SHA-256 and the whole set's `RENDER_HASH` `91f8be3d96eaab4c` equal the fork's (2026-10-11, moomash-godot `a5b4f98`) |
 
 ## Who uses the engine
@@ -140,6 +141,7 @@ comes here as a **profile**: the game's synth code, whole, in
 |---|---|---|
 | SCRAP! (`~/scrap`) | `tools/sound/sound.csproj` → `shared/sound` if present, else `../arcade-sound` | `Track` + FM, the OKI stage, `Speech`, `SfxKit` |
 | Moo Mash (`~/moomash-godot`, branch `shared-sound` until merged) | `shared/sound` submodule, pinned | `Profiles/MooMash` + `Ffmpeg` |
+| Windfall (`~/pegdrop-godot`, branch `shared-sound` until merged) | `shared/sound` submodule, pinned | `Profiles/Windfall` + `Ffmpeg` |
 
 ## Determinism: the rules
 
@@ -194,6 +196,7 @@ src/ArcadeSound/
   Profiles/
     Unity/    UnityShim.cs                   Mathf etc. with Unity's semantics
     MooMash/  SynthVoices.cs ScoreSynth.cs SongData.cs
+    Windfall/ SynthVoices.cs ScoreSynth.cs SongData.cs
 cli/       Program.cs arcade-sound.csproj
 .gdignore  so Godot skips this repo when it is a game's shared/sound
 ```
@@ -202,7 +205,8 @@ cli/       Program.cs arcade-sound.csproj
 
 Four games carried their own copy of the sound tool when this engine was made. Other
 sessions work in them, so a migration is a deliberate step per game, on a `shared-sound`
-branch the lead merges. Done: **moomash-godot** (profile `MooMash`).
+branch the lead merges. Done: **moomash-godot** (profile `MooMash`), **pegdrop-godot**
+(profile `Windfall`).
 Each step pins this repo as `shared/sound` and replaces the game's synthesis files with a
 `<ProjectReference>`. Then **the game's own check must show identical PCM, or say why
 not.** The heads read for these notes:
@@ -292,6 +296,13 @@ written before the move:
     `Checks` parses.
 
 ### pegdrop-godot: Moo Mash's older sibling
+
+**Migrated 2026-10-11** (branch `shared-sound`): `SynthVoices`, `ScoreSynth` and `SongData`
+are `Profiles/Windfall`, on the same `Profiles/Unity` shim (its `UnityEngine.cs` was Moo Mash's
+word for word). The timbre became a parameter as advised below. The game keeps `songs.json`
+and `Program.cs` (plan, Master voicings, render, `index.json`, check; its own `Ffmpeg` class
+replaced by this engine's) and gained `tools/sound/sound.sh hash [file]`. PCM bit-identical.
+Not yet taken: the `Analysis` gates. The notes as written before the move:
 
 - **What it is:** the earlier, role-fused, four-voice bank (Lead, Comp, Bass, Pluck as
   switch tables; xylophone partials; linear attack). It has five `Timbre` "Master" voicings

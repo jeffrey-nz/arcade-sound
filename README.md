@@ -27,7 +27,7 @@ or change on migrating are in [docs/ENGINE.md](docs/ENGINE.md#migrating-the-four
 | SFX | `Fx/SfxKit.cs` | whoosh, thud, noise, sweep, metal ring, crackle; layer, concat, drive, room; a cue finish (trim, RMS level, ceiling, fades); seeded variants |
 | checks | `Check/Analysis.cs` | peak, RMS, DC, **LUFS (BS.1770)**, loop seam step and level jump (against the music's own bar lines), gaps, lead and trail, width, correlation, SNR, pulse, brightness, an Ogg file's exact frames from its last page |
 | files | `Io/Files.cs` | WAV in and out; ffmpeg found with libvorbis (Homebrew's `ffmpeg-full`) and run bitexact; parallel export; stale-file removal |
-| profiles | `Profiles/*` | **a game's own synth, kept in its own arithmetic**: `MooMash` (Moo Mash's additive bank, ensembles and Bloom room, on `Profiles/Unity`, a shim with UnityEngine.Mathf's semantics). See [docs/ENGINE.md](docs/ENGINE.md#profiles-a-games-own-synth-kept-in-its-own-arithmetic) |
+| profiles | `Profiles/*` | **a game's own synth, kept in its own arithmetic**: `MooMash` (Moo Mash's additive bank, ensembles and Bloom room) and `Windfall` (its older four-voice xylophone bank with a timbre per Master), both on `Profiles/Unity`, a shim with UnityEngine.Mathf's semantics. See [docs/ENGINE.md](docs/ENGINE.md#profiles-a-games-own-synth-kept-in-its-own-arithmetic) |
 | CLI | `cli/` | `arcade-sound patches` (every patch and drum to WAVs, with levels), `say`, `measure`, `--help` |
 
 ## How a game uses it
