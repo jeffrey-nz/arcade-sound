@@ -1,7 +1,7 @@
 # arcade-sound — the engine
 
-How it works, the rules that keep it deterministic, and how each game that still has its
-own fork would move onto it.
+How it works, the rules that keep it deterministic, the per-game synth profiles, which games
+consume it, and how each game that still has its own fork would move onto it.
 
 ## The model
 
@@ -106,6 +106,41 @@ of (voice, wpm, rate, text). `VoiceChain` then applies, in order:
 8. the OKI sampler;
 9. trim, normalise, fades.
 
+## Profiles: a game's own synth, kept in its own arithmetic
+
+Some games' music comes from a synth that is not this engine's band, FM or tracker: a voice
+bank ported from the Unity game, with its own float (or double) arithmetic and its own seeds.
+Merging that into the band would re-orchestrate every piece and move every sample. So it
+comes here as a **profile**: the game's synth code, whole, in
+`src/ArcadeSound/Profiles/<Game>/`, namespace `ArcadeSound.Profiles.<Game>`.
+
+- **Only the namespace changes.** A profile's arithmetic is the fork's, line for line, and
+  each one is verified bit-identical against the fork it came from before the fork is deleted
+  (below). A profile does not call the engine's DSP, and the engine does not call it.
+- **The game's songs and data stay in the game** (its `songs.json`, its bed rules, its index
+  writer, its gates). The profile is the synth and the scheduler.
+- **Usings go inside the namespace block.** In `namespace ArcadeSound.Profiles.X`, a type in
+  `ArcadeSound` (`NoteEvent`, `Note`, `Mix`, ...) shadows a `using` at the top of the file
+  without a warning; a `using` inside the block is looked up first.
+- **The Unity shim** (`Profiles/Unity/UnityShim.cs`, namespace `ArcadeSound.Profiles.Unity`) is
+  the little of UnityEngine the Unity-ported profiles touch: `Mathf` with **Unity's**
+  semantics (double maths cast to float, banker's rounding, NaN-propagating `Min`/`Max`,
+  clamped `Lerp`), `Debug` (with a `Quiet` switch for checks that feed bad input on purpose),
+  `JsonUtility` (System.Text.Json with fields), `TextAsset`, and `Resources.Load`, which reads
+  `<Resources.Root>/<name>.json`; the game sets `Root` to where it keeps its bundle. Swapping
+  any of it for `MathF` moves the PCM.
+
+| profile | game | what | rate | verified |
+|---|---|---|---|---|
+| `MooMash` | Moo Mash (moomash-godot) | `SynthVoices` (18 additive patches: inharmonic partials, per-partial roll-off and ratio damping, length-scaled ADSR, late vibrato, tremolo, detune, hashed breath; chip fields `Bits`, `EnvSteps`, `TickHz`, `DacHz`, `Arpeggiates`), `ScoreSynth` (10 ensembles, role weights, arpeggios, Bloom reverb, trim, RMS 0.18 with a soft knee), `SongData` (the songs.json v2 parser) | 22,050 Hz mono | bit-identical: one-piece SHA-256 and the whole set's `RENDER_HASH` `91f8be3d96eaab4c` equal the fork's (2026-10-11, moomash-godot `a5b4f98`) |
+
+## Who uses the engine
+
+| game | how | what it renders with |
+|---|---|---|
+| SCRAP! (`~/scrap`) | `tools/sound/sound.csproj` → `shared/sound` if present, else `../arcade-sound` | `Track` + FM, the OKI stage, `Speech`, `SfxKit` |
+| Moo Mash (`~/moomash-godot`, branch `shared-sound` until merged) | `shared/sound` submodule, pinned | `Profiles/MooMash` + `Ffmpeg` |
+
 ## Determinism: the rules
 
 A render that differs run to run can't be gated against what shipped, and a game's
@@ -156,13 +191,18 @@ src/ArcadeSound/
   Fx/      Oki.cs Speech.cs SfxKit.cs
   Check/   Analysis.cs
   Io/      Files.cs
+  Profiles/
+    Unity/    UnityShim.cs                   Mathf etc. with Unity's semantics
+    MooMash/  SynthVoices.cs ScoreSynth.cs SongData.cs
 cli/       Program.cs arcade-sound.csproj
+.gdignore  so Godot skips this repo when it is a game's shared/sound
 ```
 
 ## Migrating the four forks
 
-Four games still carry their own copy of the sound tool, and none was changed when this
-engine was made. Other sessions work in them, so a migration is a deliberate step per game.
+Four games carried their own copy of the sound tool when this engine was made. Other
+sessions work in them, so a migration is a deliberate step per game, on a `shared-sound`
+branch the lead merges. Done: **moomash-godot** (profile `MooMash`).
 Each step pins this repo as `shared/sound` and replaces the game's synthesis files with a
 `<ProjectReference>`. Then **the game's own check must show identical PCM, or say why
 not.** The heads read for these notes:
@@ -213,6 +253,14 @@ not.** The heads read for these notes:
   Its gated `Music.Seam()` is never called by a render.
 
 ### moomash-godot: a different synth, so a profile, not a merge
+
+**Migrated 2026-10-11** (branch `shared-sound`): `SynthVoices`, `ScoreSynth`, `SongData` and
+the `UnityEngine.cs` shim are `Profiles/MooMash` and `Profiles/Unity`; the game keeps
+`songs.json`, `Beds.cs`, `Render.cs` (pipeline, web subset, index; its own `Ffmpeg` class
+replaced by this engine's), `Checks.cs`, `Probe.cs` and `Program.cs`, and gained
+`tools/sound.sh hash [id]`. PCM bit-identical. What is listed below as "not here yet" is now
+here only as the profile; nothing of it has moved into the engine proper. The notes as
+written before the move:
 
 - **What it is:** an additive, Unity-ported synth (`SynthVoices.cs`: a `Patch` table of
   inharmonic partials with per-partial roll-off and ratio damping, ADSR with
