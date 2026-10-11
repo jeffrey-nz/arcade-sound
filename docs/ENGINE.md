@@ -132,6 +132,7 @@ comes here as a **profile**: the game's synth code, whole, in
 
 | profile | game | what | rate | verified |
 |---|---|---|---|---|
+| `Homeward` | Cowming Home (homeward-godot) | **double precision**: `Dsp` (xorshift64 `Rng`, the 4096-point sine table, `Svf`, `Bus`, Freeverb `Reverb` with a 3 s pre-roll for loops, `Master`: wrapped look-ahead limiter, iterated RMS levelling, DC split, trims and fades), `Instruments` (modal `Strike`, Karplus–Strong `Pluck` with allpass tuning, legato `Whistle`, PolyBLEP `Reed`, shaker, kick), `Score` (sticky durations, ties, accents, slash chords, any metre, swing, ritardando; `Strum`, `Bass`, `Arp`, `Pad`, `Grid`, `Humanise`), `Renderer` (an `Arrangement` of parts to stereo: seeds 1000 + Number × 7919, +104729 per part, an LCG per hit; −18 dBFS RMS, 0.89 ceiling; one-shot trims −52/−48/−40), `Analysis` (the Unity gate's: level, gaps, seams, bar-line jump, YIN, spectrum). The tunes (`Tune`, `Music.Arrange`, every tune body) and the cues (`Cue`, `Sfx`, seeds `c × 1000003 + v × 7919 + 17`) stay in the game | 32,000 Hz (music stereo, cues mono) | bit-identical: all 78 files (15 tunes, 21 cues × 3 variants) hash the same, `render_hash` `a5324678…2a81` (2026-10-11, homeward-godot `89c8466`). Changed besides the namespace: `internal` types public (the tunes compile in the game's assembly), the renderer split out of `Music` as `Renderer`, and `Arrangement.Number` (an int) for `Arrangement.Tune` (the game's enum) in the seed |
 | `Windfall` | Windfall (pegdrop-godot) | `SynthVoices` (the older four-voice, role-fused bank: Lead, Comp, Bass, Pluck as switch tables, xylophone partials, linear attack, and a `Timbre` per Master: Bright, Damp, Attack, Decay, Detune), `ScoreSynth` (four staves to four voices, √n chord split, a 1.2 s tail, peak pulled down to 0.89 only), `SongData` (Moo Mash's parser before `HasChordalMelody`/`NotesPerSecond`, kept separate) | 22,050 Hz mono | bit-identical: all 102 files (every piece in every voicing a world deals) hash the same, set `d52e8e50…c453` (2026-10-11, pegdrop-godot `d85c617`). The one change: the voicing is a `Timbre` argument of `Render`/`RenderNotes`, not the static `SynthVoices.Voicing`, so voicings render in parallel |
 | `MooMash` | Moo Mash (moomash-godot) | `SynthVoices` (18 additive patches: inharmonic partials, per-partial roll-off and ratio damping, length-scaled ADSR, late vibrato, tremolo, detune, hashed breath; chip fields `Bits`, `EnvSteps`, `TickHz`, `DacHz`, `Arpeggiates`), `ScoreSynth` (10 ensembles, role weights, arpeggios, Bloom reverb, trim, RMS 0.18 with a soft knee), `SongData` (the songs.json v2 parser) | 22,050 Hz mono | bit-identical: one-piece SHA-256 and the whole set's `RENDER_HASH` `91f8be3d96eaab4c` equal the fork's (2026-10-11, moomash-godot `a5b4f98`) |
 
@@ -142,6 +143,11 @@ comes here as a **profile**: the game's synth code, whole, in
 | SCRAP! (`~/scrap`) | `tools/sound/sound.csproj` → `shared/sound` if present, else `../arcade-sound` | `Track` + FM, the OKI stage, `Speech`, `SfxKit` |
 | Moo Mash (`~/moomash-godot`, branch `shared-sound` until merged) | `shared/sound` submodule, pinned | `Profiles/MooMash` + `Ffmpeg` |
 | Windfall (`~/pegdrop-godot`, branch `shared-sound` until merged) | `shared/sound` submodule, pinned | `Profiles/Windfall` + `Ffmpeg` |
+| Cowming Home (`~/homeward-godot`, branch `shared-sound` until merged) | `shared/sound` submodule, pinned | `Profiles/Homeward` + `Ffmpeg` |
+
+A profile game's `tools/sound.sh hash [id]` (Windfall: `tools/sound/sound.sh hash [file]`)
+prints each rendered file's PCM SHA-256 and the set's, and writes nothing. To move a game's
+pin, compare its output before and after.
 
 ## Determinism: the rules
 
@@ -197,6 +203,7 @@ src/ArcadeSound/
     Unity/    UnityShim.cs                   Mathf etc. with Unity's semantics
     MooMash/  SynthVoices.cs ScoreSynth.cs SongData.cs
     Windfall/ SynthVoices.cs ScoreSynth.cs SongData.cs
+    Homeward/ Dsp.cs Instruments.cs Score.cs Renderer.cs Analysis.cs   (double precision)
 cli/       Program.cs arcade-sound.csproj
 .gdignore  so Godot skips this repo when it is a game's shared/sound
 ```
@@ -206,7 +213,7 @@ cli/       Program.cs arcade-sound.csproj
 Four games carried their own copy of the sound tool when this engine was made. Other
 sessions work in them, so a migration is a deliberate step per game, on a `shared-sound`
 branch the lead merges. Done: **moomash-godot** (profile `MooMash`), **pegdrop-godot**
-(profile `Windfall`).
+(profile `Windfall`), **homeward-godot** (profile `Homeward`). pickle-park is not migrated.
 Each step pins this repo as `shared/sound` and replaces the game's synthesis files with a
 `<ProjectReference>`. Then **the game's own check must show identical PCM, or say why
 not.** The heads read for these notes:
@@ -322,6 +329,16 @@ Not yet taken: the `Analysis` gates. The notes as written before the move:
   re-renders).
 
 ### homeward-godot: a third engine, double precision
+
+**Migrated 2026-10-11** (branch `shared-sound`): `Dsp`, `Instruments`, `Score`, Music's
+renderer (as `Renderer`) and `Tools/music/Analysis.cs` are `Profiles/Homeward`; the game keeps
+the tunes (`Music.cs` less the renderer, `Regions.cs`, `Ending.cs`), the cues (`Sfx.cs`) and
+`Program.cs` (its own `Ffmpeg` class replaced by this engine's; its `Ogg.LastGranule` kept, as
+it skips granule −1 pages and `Analysis.OggFrames` does not). `ClipBudget.cs`, the Unity
+runtime's clip cache that the tool never called, was dropped. **The gate changed as planned:**
+`check` no longer byte-compares sources against `unity-final`; it holds a fresh render to a
+pinned `GoldenRenderHash` (the Unity code's PCM, `a5324678…2a81`), beside the existing
+render-hash-equals-index check. PCM bit-identical. The notes as written before the move:
 
 - **What it is:** double-precision DSP. Its pieces:
   - an xorshift64 Rng and a 4096-point sine table;
