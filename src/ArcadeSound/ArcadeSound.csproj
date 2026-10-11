@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- arcade-sound: the offline synthesiser every game's tools/sound renders with.
+       No game code in here, no engine (Godot or Unity) either: plain C# that runs ahead of
+       time and writes files. See README.md and docs/ENGINE.md. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RollForward>Major</RollForward>
+    <RootNamespace>ArcadeSound</RootNamespace>
+    <AssemblyName>ArcadeSound</AssemblyName>
+  </PropertyGroup>
+</Project>
