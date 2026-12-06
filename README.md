@@ -110,3 +110,7 @@ dotnet run --project cli -c Release -- measure some.ogg
 On the Mac the SDK is at `~/.dotnet/dotnet`, and libvorbis is in
 `/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg` (`FFMPEG=` overrides). `SOUND_VORBIS_Q`
 overrides every encode's quality.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE).
